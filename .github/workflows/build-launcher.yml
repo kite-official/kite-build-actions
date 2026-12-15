@@ -99,11 +99,15 @@ jobs:
           }
           if (-not $version) { throw "cannot determine the Kite version" }
 
+          $repo = (Get-Location).Path
+          $sourceDir = Join-Path $repo "dist\kite-windows-x64"
+          $outputDir = Join-Path $repo "dist"
+
           $iconArgs = @()
           if ((Test-Path tools/make_ico.py) -and (Test-Path assets/icon.png)) {
             python tools/make_ico.py assets/icon.png dist/kite.ico
             if (($LASTEXITCODE -eq 0) -and (Test-Path dist/kite.ico)) {
-              $iconArgs += "/DIconFile=dist/kite.ico"
+              $iconArgs += "/DIconFile=$outputDir\kite.ico"
             }
           }
 
@@ -114,16 +118,19 @@ jobs:
           }
           if (-not (Test-Path $iscc)) { throw "ISCC.exe (Inno Setup 6) not found" }
 
+          # ISCC resolves relative paths against the script directory, so every
+          # path handed to the script is absolute.
           $base = "KiteSetup-$version"
           & $iscc `
             "/DMyAppVersion=$version" `
-            "/DSourceDir=dist/kite-windows-x64" `
-            "/DOutputDir=dist" `
+            "/DSourceDir=$sourceDir" `
+            "/DOutputDir=$outputDir" `
             "/DOutputBaseFilename=$base" `
             @iconArgs `
             $iss.FullName
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
-          if (-not (Test-Path "dist/$base.exe")) { throw "ISCC did not produce dist/$base.exe" }
+          $setupPath = Join-Path $outputDir "$base.exe"
+          if (-not (Test-Path $setupPath)) { throw "ISCC did not produce $setupPath" }
           "setup_name=$base.exe" >> $env:GITHUB_OUTPUT
 
       - name: Upload artifact

@@ -68,15 +68,16 @@ an `installer` directory simply skip this step.
 
 The version comes from the tag (leading `v` stripped) on tag builds, otherwise
 from the root `Cargo.toml`. The script is compiled with these preprocessor
-defines:
+defines (all paths absolute — ISCC resolves relative paths against the script
+directory):
 
 | Define | Value |
 | --- | --- |
 | `MyAppVersion` | e.g. `0.3.0` |
-| `SourceDir` | `dist/kite-windows-x64` (the unpacked package) |
-| `OutputDir` | `dist` |
+| `SourceDir` | `<repo>\dist\kite-windows-x64` (the unpacked package) |
+| `OutputDir` | `<repo>\dist` |
 | `OutputBaseFilename` | `KiteSetup-<version>` |
-| `IconFile` | `dist/kite.ico`, only when `tools/make_ico.py` and `assets/icon.png` exist |
+| `IconFile` | `<repo>\dist\kite.ico`, only when `tools/make_ico.py` and `assets/icon.png` exist |
 
 `python tools/make_ico.py <png> <out.ico>` converts a PNG into a multi-size
 Windows icon (pure standard library, no Pillow required).
