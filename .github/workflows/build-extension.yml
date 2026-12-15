@@ -101,7 +101,7 @@ jobs:
           if (-not $pkg) { throw "Could not resolve staged extension package from $manifest" }
           $target = $pkg.targets | Where-Object { $_.kind -contains 'cdylib' } | Select-Object -First 1
           if (-not $target) {
-            throw "Package $($pkg.name) has no cdylib target. Add [lib] crate-type = [\"cdylib\"] to Cargo.toml."
+            throw "Package $($pkg.name) has no cdylib target. Add a [lib] crate-type = [cdylib] section to Cargo.toml."
           }
           $dll = "$($target.name).dll"
           "package_name=$($pkg.name)" >> $env:GITHUB_OUTPUT
