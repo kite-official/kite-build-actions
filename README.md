@@ -47,13 +47,39 @@ jobs:
     uses: kite-official/kite-build-actions/.github/workflows/build-launcher.yml@main
     with:
       run_tests: true
-      publish_release: true     # on tags, publish kite-windows-x64.zip as a GitHub Release asset
+      build_setup: true          # also build installer/*.iss into KiteSetup-<version>.exe
+      publish_release: true      # on tags, publish the zip (and setup) as GitHub Release assets
 ```
 
 Runs `cargo test --release -p kite-core`, `cargo build --release --workspace`
 and `python tools/package.py` from the Kite repository, producing
 `kite-windows-x64.zip` containing `kite.exe`, `README.md`, `LICENSE` and
 `extensions/kite_ext_focus.dll`, `extensions/kite_ext_monitor.dll`.
+
+Outputs: `zip_name`, `artifact_name`, `setup_name` (empty when no setup was built).
+
+#### Setup installer (`build_setup: true`)
+
+When the caller repository contains `installer/*.iss`, the workflow compiles the
+first script with Inno Setup 6 (`ISCC.exe`, installed with Chocolatey when the
+runner image does not ship it) and uploads `KiteSetup-<version>.exe` as the
+`kite-setup` artifact — plus a Release asset on tag builds. Repositories without
+an `installer` directory simply skip this step.
+
+The version comes from the tag (leading `v` stripped) on tag builds, otherwise
+from the root `Cargo.toml`. The script is compiled with these preprocessor
+defines:
+
+| Define | Value |
+| --- | --- |
+| `MyAppVersion` | e.g. `0.3.0` |
+| `SourceDir` | `dist/kite-windows-x64` (the unpacked package) |
+| `OutputDir` | `dist` |
+| `OutputBaseFilename` | `KiteSetup-<version>` |
+| `IconFile` | `dist/kite.ico`, only when `tools/make_ico.py` and `assets/icon.png` exist |
+
+`python tools/make_ico.py <png> <out.ico>` converts a PNG into a multi-size
+Windows icon (pure standard library, no Pillow required).
 
 ## Notes
 

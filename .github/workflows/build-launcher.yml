@@ -8,6 +8,13 @@ on:
         type: boolean
         required: false
         default: true
+      build_setup:
+        description: >-
+          Build an Inno Setup installer from `installer/*.iss` in the caller
+          repository (skipped when no script is present)
+        type: boolean
+        required: false
+        default: false
       publish_release:
         description: When the caller runs on a tag, create/update a GitHub Release with the Windows package
         type: boolean
@@ -20,6 +27,9 @@ on:
       artifact_name:
         description: Name of the uploaded workflow artifact
         value: ${{ jobs.build.outputs.artifact_name }}
+      setup_name:
+        description: Name of the generated setup executable (empty when no setup was built)
+        value: ${{ jobs.build.outputs.setup_name }}
 
 permissions:
   contents: write
@@ -36,6 +46,7 @@ jobs:
     outputs:
       zip_name: ${{ steps.package.outputs.zip_name }}
       artifact_name: ${{ steps.package.outputs.artifact_name }}
+      setup_name: ${{ steps.setup.outputs.setup_name }}
     env:
       # Pinned toolchain: matching extension workflows use the same version.
       RUSTUP_TOOLCHAIN: 1.100.0-x86_64-pc-windows-msvc
@@ -66,11 +77,68 @@ jobs:
           "zip_name=kite-windows-x64.zip" >> $env:GITHUB_OUTPUT
           "artifact_name=kite-windows-x64" >> $env:GITHUB_OUTPUT
 
+      - name: Build setup installer
+        id: setup
+        if: inputs.build_setup
+        run: |
+          $iss = Get-ChildItem -Path installer -Filter *.iss -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iss) {
+            Write-Host "no installer/*.iss in this repository, skipping the setup build"
+            "setup_name=" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          # Version: the tag (without the leading v) on tag builds, otherwise the
+          # workspace version from the root Cargo.toml.
+          $version = ""
+          if ("${{ github.ref }}".StartsWith("refs/tags/v")) {
+            $version = "${{ github.ref_name }}".TrimStart('v')
+          } else {
+            $match = Select-String -Path Cargo.toml -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
+            if ($match) { $version = $match.Matches[0].Groups[1].Value }
+          }
+          if (-not $version) { throw "cannot determine the Kite version" }
+
+          $iconArgs = @()
+          if ((Test-Path tools/make_ico.py) -and (Test-Path assets/icon.png)) {
+            python tools/make_ico.py assets/icon.png dist/kite.ico
+            if (($LASTEXITCODE -eq 0) -and (Test-Path dist/kite.ico)) {
+              $iconArgs += "/DIconFile=dist/kite.ico"
+            }
+          }
+
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe (Inno Setup 6) not found" }
+
+          $base = "KiteSetup-$version"
+          & $iscc `
+            "/DMyAppVersion=$version" `
+            "/DSourceDir=dist/kite-windows-x64" `
+            "/DOutputDir=dist" `
+            "/DOutputBaseFilename=$base" `
+            @iconArgs `
+            $iss.FullName
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "dist/$base.exe")) { throw "ISCC did not produce dist/$base.exe" }
+          "setup_name=$base.exe" >> $env:GITHUB_OUTPUT
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.artifact_name }}
           path: dist/${{ steps.package.outputs.zip_name }}
+          if-no-files-found: error
+
+      - name: Upload setup artifact
+        if: inputs.build_setup && steps.setup.outputs.setup_name != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: kite-setup
+          path: dist/${{ steps.setup.outputs.setup_name }}
           if-no-files-found: error
 
       - name: Publish release asset
@@ -80,10 +148,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $zip = "dist/${{ steps.package.outputs.zip_name }}"
+          $assets = @("dist/${{ steps.package.outputs.zip_name }}")
+          $setup = "${{ steps.setup.outputs.setup_name }}"
+          if ($setup) { $assets += "dist/$setup" }
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zip --clobber
+            gh release upload $tag @assets --clobber
           } else {
-            gh release create $tag $zip --title "Kite $tag" --generate-notes
+            gh release create $tag @assets --title "Kite $tag" --generate-notes
           }
