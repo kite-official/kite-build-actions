@@ -63,16 +63,16 @@ jobs:
         if: inputs.run_tests
         run: cargo test --release -p kite-core
 
-      - name: Build workspace (launcher + bundled extensions)
+      - name: Build workspace
         run: cargo build --release --workspace
 
       - name: Package release zip
         id: package
         run: |
+          # The launcher ships without extensions: every extension lives in its
+          # own repository and is installed from 设置 → 扩展商店.
           python tools/package.py `
             --launcher target/release/kite.exe `
-            --extension target/release/kite_ext_focus.dll `
-            --extension target/release/kite_ext_monitor.dll `
             --output dist/kite-windows-x64.zip
           "zip_name=kite-windows-x64.zip" >> $env:GITHUB_OUTPUT
           "artifact_name=kite-windows-x64" >> $env:GITHUB_OUTPUT

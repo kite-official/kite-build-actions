@@ -36,7 +36,7 @@ The workflow uploads a workflow artifact named
 DLL at the archive root). When triggered from a tag and `publish_release` is
 true, the same zip is attached to a GitHub Release for that tag.
 
-### `build-launcher.yml` — build `kite.exe` and bundled extensions
+### `build-launcher.yml` — build `kite.exe`
 
 ```yaml
 permissions:
@@ -53,8 +53,10 @@ jobs:
 
 Runs `cargo test --release -p kite-core`, `cargo build --release --workspace`
 and `python tools/package.py` from the Kite repository, producing
-`kite-windows-x64.zip` containing `kite.exe`, `README.md`, `LICENSE` and
-`extensions/kite_ext_focus.dll`, `extensions/kite_ext_monitor.dll`.
+`kite-windows-x64.zip` containing `kite.exe`, `README.md` and `LICENSE`.
+The launcher ships **without extensions** — every extension lives in its own
+repository (built by `build-extension.yml`) and is installed from
+设置 → 扩展商店.
 
 Outputs: `zip_name`, `artifact_name`, `setup_name` (empty when no setup was built).
 
