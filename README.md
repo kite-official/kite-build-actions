@@ -9,8 +9,10 @@ All workflows run on `windows-latest` with a **pinned Rust toolchain
 linked against the same `kite-sdk` and `gpui` crates as the launcher, so they
 must be compiled with the same compiler, profile and workspace as the launcher.
 The workflows therefore check out the Kite workspace at a chosen ref, drop the
-extension crate into `kite/extensions/`, and build both from the same Cargo
-workspace.
+extension crate into `kite/extensions/ext-under-test`, register it as a
+workspace member (Kite itself ships no bundled extensions, so its `members`
+array only lists `crates/*` and excludes `extensions/`), and build both from the
+same Cargo workspace.
 
 ## Workflows
 

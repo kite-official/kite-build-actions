@@ -85,6 +85,35 @@ jobs:
           Get-ChildItem -LiteralPath $root -Force |
             Where-Object { $_.Name -notin @('.git', 'target', 'dist', '.github') } |
             ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $dst -Recurse -Force }
+          # Kite ships without bundled extensions, so its workspace only lists
+          # `crates/*` and excludes `extensions/`. Register the staged crate as
+          # an explicit member so it builds with the launcher's lockfile,
+          # profile and toolchain. Older Kite refs whose members already glob
+          # `extensions/*` need no change.
+          $manifest = Join-Path $env:GITHUB_WORKSPACE "kite/Cargo.toml"
+          $lines = Get-Content -LiteralPath $manifest
+          $patched = $false
+          $result = New-Object System.Collections.Generic.List[string]
+          foreach ($line in $lines) {
+            if (-not $patched -and $line -match '^\s*members\s*=\s*\[(.*)\]\s*$') {
+              $patched = $true
+              $inner = $matches[1]
+              if ($line -match 'extensions/') {
+                $result.Add($line)
+              } elseif ($inner.Trim().Length -gt 0) {
+                $result.Add(($line -replace '\]\s*$', ', "extensions/ext-under-test"]'))
+              } else {
+                $result.Add(($line -replace '\[\s*\]\s*$', '["extensions/ext-under-test"]'))
+              }
+            } else {
+              $result.Add($line)
+            }
+          }
+          if (-not $patched) {
+            throw "kite/Cargo.toml has no single-line [workspace] members array to extend"
+          }
+          Set-Content -LiteralPath $manifest -Value $result -Encoding utf8
+          Select-String -LiteralPath $manifest -Pattern '^\s*members\s*=' | ForEach-Object { Write-Host $_.Line }
           # Make sure the pinned toolchain is the only one cargo can pick.
           $tc = Join-Path $env:GITHUB_WORKSPACE "kite/rust-toolchain.toml"
           if (Test-Path $tc) { Remove-Item -LiteralPath $tc -Force }
